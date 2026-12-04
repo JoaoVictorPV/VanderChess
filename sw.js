@@ -1,5 +1,5 @@
-/* VanderChess service worker — versão fd7bc9c66d */
-const C = 'vanderchess-fd7bc9c66d';
+/* VanderChess service worker — versão 2400d614ca */
+const C = 'vanderchess-2400d614ca';
 const CORE = ['./', './index.html', './manifest.json', './stockfish-18-lite-single.js', './stockfish-18-lite-single.wasm', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())); });

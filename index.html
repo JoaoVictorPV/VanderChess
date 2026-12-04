@@ -631,6 +631,8 @@ input[type=range]{accent-color:var(--acc);background:transparent}
 .tr-g{margin:16px 0 8px;color:var(--hi)}
 .pcol{font-weight:400;color:var(--mut)}
 @media(max-width:700px){.tr-bar{flex-wrap:wrap}.lvcs{order:5;flex-basis:100%;margin:6px 0 0}}
+.hd{height:calc(var(--hd) + env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+#boardApp{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
 
 </style>
 </head>
@@ -5869,6 +5871,7 @@ VC.openAppearance = function () {
 
 /* ===== Área de jogo/análise: tabuleiro + barra de avaliação + lances + treinador ===== */
 const PN = { p: 'peão', n: 'cavalo', b: 'bispo', r: 'torre', q: 'dama', k: 'rei' };
+const FEM = t => t === 'r' || t === 'q'; const ART = t => FEM(t) ? 'a ' : 'o '; const UM = t => FEM(t) ? 'uma ' : 'um ';
 const PG = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕' };
 const sound = {
   ctx: null, on: true,
@@ -5911,7 +5914,7 @@ function commentFor(game, node) {
   // fatos táticos
   if (mv.castle) out.lines.push('Roque: o rei fica seguro e a torre entra em jogo.');
   if (mv.promo) out.lines.push('Promoção! O peão virou ' + PN[mv.promo.toLowerCase()] + '.');
-  if (mv.cap) out.lines.push('Capturou ' + (mv.ep ? 'um peão (en passant)' : 'um ' + PN[mv.cap.toLowerCase()]) + ' com o ' + pname + '.');
+  if (mv.cap) out.lines.push('Capturou ' + (mv.ep ? 'um peão (en passant)' : UM(mv.cap.toLowerCase()) + PN[mv.cap.toLowerCase()]) + ' com ' + ART(mv.p.toLowerCase()) + pname + '.');
   const st = status(pos2);
   if (st === 'mate') out.lines.push('Xeque-mate! Fim de partida.');
   else if (st === 'stalemate') out.lines.push('Afogamento: empate.');
@@ -5919,7 +5922,7 @@ function commentFor(game, node) {
   // peça movida ficou sem proteção / sob ataque
   if (mv.p.toLowerCase() !== 'k' && st === 'ok') {
     const to = mv.to, atk = attacked(pos2.b, to, !w), def = attacked(pos2.b, to, w);
-    if (atk && !def && mv.p.toLowerCase() !== 'p') out.lines.push('Atenção: o ' + pname + ' ficou atacado e sem proteção.');
+    if (atk && !def && mv.p.toLowerCase() !== 'p') out.lines.push('Atenção: ' + ART(mv.p.toLowerCase()) + pname + ' ficou ' + (FEM(mv.p.toLowerCase()) ? 'atacada e sem proteção.' : 'atacado e sem proteção.'));
   }
   // avaliação
   const hasEv = node.ev != null || node.mt != null, parEv = par.ev != null || par.mt != null;
@@ -5961,9 +5964,9 @@ function whyMove(pos, uci, line, ply) {
   if (m.promo) out.push('Promove o peão a ' + PN[m.promo.toLowerCase()] + '.');
   if (m.cap) {
     const c = m.ep ? 'p' : m.cap.toLowerCase(), prot = attacked(after.b, m.to, !w);
-    if (!prot) out.push('Ganha um ' + PN[c] + ' que estava sem proteção.');
-    else if (VAL[c] >= VAL[t]) out.push('Captura um ' + PN[c] + ' numa troca favorável ou igual.');
-    else out.push('Captura, mas o ' + nm + ' pode ser recapturado: só vale se a sequência seguinte compensar.');
+    if (!prot) out.push('Ganha ' + UM(c) + PN[c] + ' que estava sem proteção.');
+    else if (VAL[c] >= VAL[t]) out.push('Captura ' + UM(c) + PN[c] + ' numa troca favorável ou igual.');
+    else out.push('Captura, mas ' + ART(t) + nm + ' pode ser ' + (FEM(t) ? 'recapturada' : 'recapturado') + ': só vale se a sequência seguinte compensar.');
   }
   if (inCheck(after) && status(after) !== 'mate') out.push('Dá xeque e obriga o adversário a responder.');
   // o que a peça passa a atacar
@@ -5972,12 +5975,12 @@ function whyMove(pos, uci, line, ply) {
     const tg = legal(p2).filter(x => x.from === m.to && x.cap && x.cap.toLowerCase() !== 'k');
     const good = tg.filter(x => { const v = VAL[x.cap.toLowerCase()]; return v > VAL[t] || !attacked(after.b, x.to, !w); });
     if (good.length >= 2) out.push('Ataca duas peças ao mesmo tempo (garfo): ' + good.slice(0, 2).map(x => PN[x.cap.toLowerCase()] + ' em ' + sqName(x.to)).join(' e ') + '.');
-    else if (good.length === 1 && !m.cap) out.push('Passa a ameaçar o ' + PN[good[0].cap.toLowerCase()] + ' em ' + sqName(good[0].to) + '.');
+    else if (good.length === 1 && !m.cap) out.push('Passa a ameaçar ' + ART(good[0].cap.toLowerCase()) + PN[good[0].cap.toLowerCase()] + ' em ' + sqName(good[0].to) + '.');
   } catch (e) { }
   if ((t === 'n' || t === 'b') && (ply || 0) <= 22 && ((w && (m.from >> 3) === 7) || (!w && (m.from >> 3) === 0))) out.push('Desenvolve o ' + nm + ' para uma casa mais ativa.');
   const cen = [27, 28, 35, 36]; if (cen.includes(m.to) && (t === 'p' || t === 'n' || t === 'b')) out.push('Ocupa ou controla o centro do tabuleiro.');
   if (t === 'r') { const f = m.to & 7; let own = 0, opp = 0; for (let r = 0; r < 8; r++) { const x = after.b[r * 8 + f]; if (x === (w ? 'P' : 'p')) own++; else if (x === (w ? 'p' : 'P')) opp++; } if (!own && !opp) out.push('Coloca a torre numa coluna aberta.'); else if (!own) out.push('Coloca a torre numa coluna semiaberta.'); }
-  if (t !== 'k' && t !== 'p' && attacked(pos.b, m.from, !w) && !attacked(after.b, m.to, !w)) out.push('Tira o ' + nm + ' de um ataque.');
+  if (t !== 'k' && t !== 'p' && attacked(pos.b, m.from, !w) && !attacked(after.b, m.to, !w)) out.push('Tira ' + ART(t) + nm + ' de um ataque.');
   if (!out.length) out.push('Melhora a posição das peças — é uma razão mais posicional do que tática.');
   return out.slice(0, 4);
 }
@@ -6287,7 +6290,7 @@ class Workspace {
   }
   showHint() {
     const L = this.lines[1];
-    if (L) { this.hint = L.pv[0]; this.hintUsed = (this.hintUsed || 0) + 1; this.drawMarks(); if (this.o.onHint) this.o.onHint(); const m = moveFromUci(this.node.pos, this.hint); if (m) toast('Dica: mova o ' + PN[m.p.toLowerCase()] + ' de ' + sqName(m.from) + ' para ' + sqName(m.to) + '.'); }
+    if (L) { this.hint = L.pv[0]; this.hintUsed = (this.hintUsed || 0) + 1; this.drawMarks(); if (this.o.onHint) this.o.onHint(); const m = moveFromUci(this.node.pos, this.hint); if (m) toast('Dica: mova ' + ART(m.p.toLowerCase()) + PN[m.p.toLowerCase()] + ' de ' + sqName(m.from) + ' para ' + sqName(m.to) + '.'); }
     else toast('Calculando… tente de novo em um instante.');
   }
   /* ---- análise ao vivo da posição atual ---- */
@@ -7183,23 +7186,23 @@ function vcMoveSentence(p, m, ply) {
   if (m.castle) bits.push('roca: o rei vai para um canto seguro e a torre ' + (m.castle === 'K' ? 'f' : 'd') + ' entra em jogo');
   else if (m.cap) {
     const c = m.ep ? 'p' : m.cap.toLowerCase(), prot = attacked(after.b, m.to, !w);
-    if (!prot) bits.push('o ' + nm + ' captura um ' + PN[c] + ' que estava indefeso — ganho de material');
-    else if (VAL[c] > VAL[t]) bits.push('o ' + nm + ' captura um ' + PN[c] + ' mais valioso que ele (troca vantajosa)');
+    if (!prot) bits.push(ART(t) + nm + ' captura ' + UM(c) + PN[c] + ' que estava ' + (FEM(c) ? 'indefesa' : 'indefeso') + ' — ganho de material');
+    else if (VAL[c] > VAL[t]) bits.push(ART(t) + nm + ' captura ' + UM(c) + PN[c] + ' de valor maior (troca vantajosa)');
     else if (VAL[c] === VAL[t]) bits.push('troca de ' + PN[c] + ' por ' + nm);
-    else bits.push('o ' + nm + ' captura um ' + PN[c] + ' e pode ser recapturado — é um sacrifício ou parte de uma combinação');
+    else bits.push(ART(t) + nm + ' captura ' + UM(c) + PN[c] + ' e pode ser ' + (FEM(t) ? 'recapturada' : 'recapturado') + ' — é um sacrifício ou parte de uma combinação');
   } else if (m.promo) bits.push('o peão chega à última fileira e vira ' + PN[m.promo.toLowerCase()]);
-  else if ((t === 'n' || t === 'b') && ply <= 24 && ((w && (m.from >> 3) === 7) || (!w && (m.from >> 3) === 0))) bits.push('desenvolve o ' + nm + ' (tira a peça da casa inicial)');
+  else if ((t === 'n' || t === 'b') && ply <= 24 && ((w && (m.from >> 3) === 7) || (!w && (m.from >> 3) === 0))) bits.push('desenvolve ' + ART(t) + nm + ' (tira a peça da casa inicial)');
   else if (t === 'p') { const r = 7 - (m.to >> 3), rel = w ? r + 1 : 8 - r; if ([27, 28, 35, 36].includes(m.to)) bits.push('o peão disputa o centro'); else if (rel >= 6) bits.push('o peão avança rumo à promoção'); else bits.push('avança o peão para ganhar espaço ou abrir linhas'); }
   else if (t === 'k') bits.push(vcMat(p) !== null && p.b.filter(x => x && 'qQ'.includes(x)).length === 0 ? 'o rei se ativa — no final ele é uma peça forte' : 'o rei muda de casa');
-  else if (attacked(p.b, m.from, !w) && !attacked(after.b, m.to, !w)) bits.push('o ' + nm + ' sai de um ataque');
-  else bits.push('reposiciona o ' + nm + ' em ' + sqName(m.to));
+  else if (attacked(p.b, m.from, !w) && !attacked(after.b, m.to, !w)) bits.push(ART(t) + nm + ' sai de um ataque');
+  else bits.push('reposiciona ' + ART(t) + nm + ' em ' + sqName(m.to));
   if (st === 'mate') bits.push('é XEQUE-MATE');
   else if (inCheck(after)) bits.push('com xeque, o que força a resposta');
   try {
     const p2 = parseFen(toFen(after).replace(/ [wb] /, w ? ' w ' : ' b '));
     const tg = legal(p2).filter(x => x.from === m.to && x.cap && x.cap.toLowerCase() !== 'k').filter(x => VAL[x.cap.toLowerCase()] > VAL[t] || !attacked(after.b, x.to, !w));
     if (tg.length >= 2) bits.push('e ataca duas peças de uma vez (' + tg.slice(0, 2).map(x => PN[x.cap.toLowerCase()] + ' ' + sqName(x.to)).join(' e ') + ')');
-    else if (tg.length === 1 && !m.cap && st !== 'mate') bits.push('e passa a ameaçar o ' + PN[tg[0].cap.toLowerCase()] + ' de ' + sqName(tg[0].to));
+    else if (tg.length === 1 && !m.cap && st !== 'mate') bits.push('e passa a ameaçar ' + ART(tg[0].cap.toLowerCase()) + PN[tg[0].cap.toLowerCase()] + ' de ' + sqName(tg[0].to));
   } catch (e) { }
   return { san, txt: bits.join(', ') };
 }

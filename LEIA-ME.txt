@@ -1,0 +1,5 @@
+Xadrez do Zero - app instalável
+1) GitHub: crie repositório publico, envie estes arquivos (raiz), Settings > Pages > Deploy from branch main / root.
+   (ou Vercel: importe o repositório, sem build.)
+2) No iPad/iPhone abra o endereço no Safari > Compartilhar > Adicionar à Tela de Início.
+Abre em tela cheia, sem barras, e funciona offline.

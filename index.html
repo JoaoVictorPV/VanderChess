@@ -633,6 +633,24 @@ input[type=range]{accent-color:var(--acc);background:transparent}
 @media(max-width:700px){.tr-bar{flex-wrap:wrap}.lvcs{order:5;flex-basis:100%;margin:6px 0 0}}
 .hd{height:calc(var(--hd) + env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
 #boardApp{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+/* ===== modo Tabuleiro como aplicativo: página fixa, só os painéis rolam ===== */
+body.mode-board{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none}
+body.mode-board #boardApp{position:fixed;left:0;right:0;top:calc(var(--hd) + env(safe-area-inset-top));bottom:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-top:6px;padding-bottom:calc(12px + env(safe-area-inset-bottom));max-width:none;margin:0}
+body.mode-board #boardApp>*{max-width:1700px;margin-left:auto;margin-right:auto}
+body.mode-board .tabs{top:0}
+.pane,.mlist,.coach,.alines,.ws-wing .pane,.lib-l,.ap-body,.tr-pz{overscroll-behavior:contain}
+/* barra de status do iPad/iPhone no modo app: faixa sólida, sem efeito fosco sobre o título */
+@media (display-mode: standalone){
+ .hd{background:var(--bg)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;height:calc(var(--hd) + env(safe-area-inset-top) + 6px);padding-top:calc(env(safe-area-inset-top) + 6px)}
+ .wrap{padding-top:calc(var(--hd) + env(safe-area-inset-top) + 6px)}
+ nav.side{top:calc(var(--hd) + env(safe-area-inset-top) + 6px)}
+ body.mode-board #boardApp{top:calc(var(--hd) + env(safe-area-inset-top) + 6px)}
+}
+@media(max-width:899px){
+ body.mode-board .ws-side{height:var(--sideh,auto);display:flex;flex-direction:column;overflow:hidden}
+ body.mode-board .ws-side .pane{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
+}
+@media(max-width:899px){.an-bar{flex-wrap:wrap}.an-tools{margin-left:auto}}
 
 </style>
 </head>
@@ -6037,15 +6055,16 @@ class Workspace {
     const left = $q('.ws-left', r), bw = $q('.ws-bw', r), hw = r.parentElement ? r.parentElement.getBoundingClientRect().width : 0;
     if (!hw || !left.offsetParent) return;
     const land = window.innerWidth >= 900, vh = (window.visualViewport ? window.visualViewport.height : window.innerHeight);
-    const top = r.getBoundingClientRect().top + window.scrollY, lic = document.querySelector('.foot-lic'), licH = lic && lic.offsetParent ? lic.offsetHeight + 12 : 0, avail = Math.max(260, vh - top - 8 - licH);
+    const _app = document.getElementById('boardApp'), top = r.getBoundingClientRect().top + window.scrollY + (_app && _app.contains(r) ? _app.scrollTop : 0), lic = document.querySelector('.foot-lic'), licH = lic && lic.offsetParent ? lic.offsetHeight + 12 : 0, avail = Math.max(260, vh - top - 16 - licH);
     const chrome = left.offsetHeight - bw.offsetHeight;
     const ev = 24, gap = 14, wide = land && hw >= 1080; this.setWide(wide); const sideMin = wide ? 2 * 280 + gap : 340;
     const bsW = (land ? hw - sideMin - gap : hw) - ev;
-    const bsH = land ? avail - chrome : avail - chrome - (hw >= 600 ? 150 : 0);
+    const bsH = land ? avail - chrome : avail - chrome - (hw >= 600 ? 370 : 0);
     const bs = Math.floor(Math.max(240, Math.min(bsW, bsH, 900)));
-    if (this._bs === bs && this._av === Math.round(avail)) return;
+    if (this._bs === bs && this._av === Math.round(avail) && (land || r.style.getPropertyValue('--sideh'))) return;
     this._bs = bs; this._av = Math.round(avail);
     r.style.setProperty('--lw', (bs + ev) + 'px'); r.style.setProperty('--sh', Math.round(avail) + 'px');
+    if (!land) requestAnimationFrame(() => { const sh = Math.max(200, Math.floor(avail - left.offsetHeight - 14)); r.style.setProperty('--sideh', sh + 'px'); });
   }
   setPane(p) {
     if (this.wide && (p === 'coach' || p === 'lines')) p = 'moves';
@@ -7006,6 +7025,7 @@ AP.updDoc = function () {
   sv.className = dirty ? 'dirty' : 'ok';
   const u = $q('#a-undo', this.host); if (u) u.disabled = !(this.rec && dirty);
   const c = $q('#a-dup', this.host); if (c) c.disabled = !g.root.children.length;
+  const bar = $q('.an-bar', this.host); if (bar && this.ws) { const hb = bar.offsetHeight; if (hb && hb !== this._hb) { this._hb = hb; this.ws._bs = null; requestAnimationFrame(() => this.ws.fit()); } }
 };
 AP.rename = function () {
   const i = this.curInfo(); const tmp = { title: i.title, names: Object.assign({}, this.ws.o.names || {}), meta: Object.assign({}, this.ws.game.meta || {}), tags: i.tags, notes: i.notes };
@@ -7208,21 +7228,12 @@ function vcMoveSentence(p, m, ply) {
 }
 function vcExplain(pos, L, L1, rank) {
   const out = []; const wTurn = pos.turn === 'w'; const me = vcSide(wTurn);
-  // 1) o que o número significa
-  if (L.mate != null) {
-    const win = L.mate > 0; out.push('<p class="ex-ev"><b>' + (win ? 'Mate forçado para as brancas' : 'Mate forçado para as pretas') + ' em ' + Math.abs(L.mate) + ' lance' + (Math.abs(L.mate) > 1 ? 's' : '') + '.</b> ' + ((win === wTurn) ? 'Quem joga agora tem um ataque decisivo: se encontrar a sequência certa, a partida termina.' : 'Atenção: mesmo com a melhor defesa, o adversário consegue forçar o mate.') + '</p>');
-  } else {
-    const cp = L.cp, a = Math.abs(cp) / 100, sd = cp >= 0 ? 'brancas' : 'pretas';
-    let txt = '<b>' + evWords(cp, null) + ' (' + fmtEv(cp, null) + ').</b> ';
-    if (a < 0.25) txt += 'O número perto de zero quer dizer equilíbrio: nenhum lado tem vantagem real.';
-    else txt += 'O motor estima que as ' + sd + ' estão cerca de ' + a.toFixed(1).replace('.', ',') + ' peão' + (a >= 2 ? 's' : '') + ' à frente (1,0 ≈ um peão inteiro). ' + (a < 1 ? 'É uma vantagem pequena: ainda há muito jogo.' : a < 2.5 ? 'É uma vantagem clara, que costuma decidir entre jogadores atentos.' : 'É uma vantagem grande — normalmente suficiente para vencer.');
-    out.push('<p class="ex-ev">' + txt + '</p>');
-  }
+  if (L.mate != null) { const win = L.mate > 0; out.push('<p class="ex-ev"><b>Mate forçado para as ' + (win ? 'brancas' : 'pretas') + ' em ' + Math.abs(L.mate) + '.</b> ' + ((win === wTurn) ? 'Se você encontrar a sequência, a partida acaba.' : 'Mesmo com a melhor defesa o adversário força o mate.') + '</p>'); }
   // 2) comparação com a melhor
   if (rank > 1 && L1) {
     const d = Math.abs(evCp(L1.cp, L1.mate) - evCp(L.cp, L.mate)) / 100;
-    out.push('<p class="ex-cmp">' + (d < 0.3 ? '✅ Praticamente tão boa quanto a linha 1 (diferença de ' + d.toFixed(2).replace('.', ',') + '): as duas são jogáveis — escolha a que você entende melhor.' : d < 1 ? '⚖️ Um pouco inferior à linha 1 (perde ≈' + d.toFixed(1).replace('.', ',') + ' peão). Jogável, mas a primeira é mais precisa.' : '⛔ Claramente pior que a linha 1 (perde ≈' + (d > 50 ? 'muito' : d.toFixed(1).replace('.', ',') + ' peões') + '). Serve para entender o que NÃO fazer.') + '</p>');
-  } else if (rank === 1) out.push('<p class="ex-cmp">⭐ É o melhor caminho encontrado pelo motor nesta profundidade.</p>');
+    out.push('<p class="ex-cmp">' + (d < 0.3 ? '✅ Tão boa quanto a linha 1 — escolha a que você entende melhor.' : d < 1 ? '⚖️ Um pouco inferior à linha 1 (≈' + d.toFixed(1).replace('.', ',') + ').' : '⛔ Claramente pior que a linha 1' + (d > 50 ? '' : ' (≈' + d.toFixed(1).replace('.', ',') + ')') + '.') + '</p>');
+  }
   // 3) passo a passo
   let p = pos, caps = 0, chks = 0; const steps = []; const fen = toFen(pos).split(' '); let num = +fen[5] || 1, w = fen[1] === 'w';
   const m0 = vcMat(pos);
@@ -7232,13 +7243,13 @@ function vcExplain(pos, L, L1, rank) {
     if (i < 6) steps.push('<li><b>' + (w ? num + '.' : num + '…') + ' ' + esc(s.san) + '</b> — ' + esc(s.txt) + '.</li>');
     p = a2; if (!w) num++; w = !w;
   }
-  const character = (caps + chks >= 3) ? '⚔️ <b>Linha tática e forçada:</b> há capturas e xeques em sequência; cada lance obriga uma resposta. Calcule até o fim antes de entrar nela.' : caps === 0 && chks === 0 ? '🧭 <b>Linha calma, de manobra:</b> não há trocas imediatas — o objetivo é melhorar a posição das peças, ganhar espaço e preparar um plano.' : '♟️ <b>Linha mista:</b> algumas trocas no caminho, mas o foco é melhorar a posição.';
+  const character = (caps + chks >= 3) ? '⚔️ <b>Tática e forçada:</b> capturas e xeques em sequência — calcule até o fim.' : caps === 0 && chks === 0 ? '🧭 <b>De manobra:</b> sem trocas imediatas; melhora peças e prepara o plano.' : '♟️ <b>Mista:</b> algumas trocas, foco na posição.';
   out.push('<p class="ex-ch">' + character + '</p>');
   if (steps.length) out.push('<div class="ex-st"><b>Passo a passo</b><ol>' + steps.join('') + '</ol></div>');
   // 4) balanço de material
   const dm = vcMat(p) - m0;
   if (dm !== 0 && L.mate == null) out.push('<p class="ex-mat">📦 Ao fim desta sequência, as ' + vcSide(dm > 0) + ' ganham ' + vcPts(Math.abs(dm)) + '.</p>');
-  else if (L.mate == null) out.push('<p class="ex-mat">📦 O material fica igual ao fim da sequência: a vantagem, se houver, é de posição (peças mais ativas, rei mais seguro, estrutura melhor).</p>');
+
   // 5) ideia principal
   const why = whyMove(pos, L.pv[0], L, 1);
   if (why && why.length) out.push('<p class="ex-idea">💡 <b>Ideia do primeiro lance:</b> ' + esc(why.join(' ')) + '</p>');
@@ -7254,7 +7265,7 @@ Workspace.prototype.renderLines = function () {
     const x = L[k]; const key = this.node.fen + '|' + k + '|' + x.pv.slice(0, 6).join(' ') + '|' + (x.mate != null ? 'm' + x.mate : Math.round(x.cp / 15));
     let ex = '';
     if (depth >= 11 || this._lx[key]) { ex = this._lx[key] || (this._lx[key] = vcExplain(pos, x, L[1], k)); }
-    const open = this.lineOpen ? this.lineOpen.has(k) : k === 1;
+    const open = this.lineOpen ? this.lineOpen.has(k) : false;
     return '<div class="al2' + (open ? ' open' : '') + '"><div class="al-top" data-lt="' + k + '"><span class="al-n">' + k + '</span><b class="' + (evCp(x.cp, x.mate) >= 0 ? 'pos' : 'neg') + '">' + fmtEv(x.cp, x.mate) + '</b><span class="al-pv">' + esc(fmtPv(pos, x.pv, 10)) + '</span><span class="al-tg">' + (open ? '▾' : '▸') + '</span></div>' +
       (open ? '<div class="al-ex">' + (ex || '<span class="mut sm">Aprofundando a análise para explicar…</span>') + '<div class="al-act"><button class="btn sm" data-lplay="' + k + '">▶ Ver no tabuleiro</button></div></div>' : '') + '</div>';
   }).join('');
@@ -7271,7 +7282,7 @@ Workspace.prototype.playLine = function (k) {
     const t = e.target.closest('[data-lt],[data-lplay]'); if (!t) return;
     const wsEl = t.closest('.ws'); const ws = wsEl && wsEl._ws; if (!ws) return;
     if (t.dataset.lplay) { ws.playLine(+t.dataset.lplay); return; }
-    const k = +t.dataset.lt; ws.lineOpen = ws.lineOpen || new Set([1]); if (ws.lineOpen.has(k)) ws.lineOpen.delete(k); else ws.lineOpen.add(k); ws.renderLines();
+    const k = +t.dataset.lt; ws.lineOpen = ws.lineOpen || new Set(); if (ws.lineOpen.has(k)) ws.lineOpen.delete(k); else ws.lineOpen.add(k); ws.renderLines();
   });
 })();
 
@@ -7289,12 +7300,16 @@ commentFor = function (game, node) {
       const bs = pvToSan(par.pos, [par.best], 1)[0];
       if (why.length && bs) out.lines.push('Por que ' + ptSan(bs) + ' era melhor: ' + why.join(' '));
     }
-    const tips = { gafe: 'Para aprender: antes de cada lance faça a checagem rápida — "Quais peças minhas estão sem proteção? O que o adversário ameaça? Existe xeque ou captura para ele?"', erro: 'Para aprender: compare as capturas e os xeques possíveis do adversário depois do seu lance. Erros assim quase sempre deixam algo atacado.', impr: 'Para aprender: o lance não perde material, mas há uma opção mais ativa. Pergunte-se qual peça está pior colocada e como melhorá-la.', melhor: 'Excelente: este é exatamente o lance que o motor escolheria.', otimo: 'Muito bom: um lance tão forte quanto os melhores da posição.' };
+    const tips = { gafe: 'Para aprender: antes de cada lance faça a checagem rápida — "Quais peças minhas estão sem proteção? O que o adversário ameaça? Existe xeque ou captura para ele?"', erro: 'Para aprender: compare as capturas e os xeques possíveis do adversário depois do seu lance. Erros assim quase sempre deixam algo atacado.', impr: 'Para aprender: o lance não perde material, mas há uma opção mais ativa. Pergunte-se qual peça está pior colocada e como melhorá-la.', };
     if (node.cls && tips[node.cls]) out.lines.push(tips[node.cls]);
     if (node.x) out.lines.push('🔎 Este lance é uma exploração sua: não entra na precisão da partida (use “⤴ Incluir na partida” se quiser).');
   } catch (e) { }
   return out;
 };
+
+/* treinador: tira a linha de avaliação repetida (já está na barra e no selo) */
+const _cf2 = commentFor;
+commentFor = function (game, node) { const o = _cf2(game, node); if (o && o.lines) o.lines = o.lines.filter(x => !/^(Posição igual|Ligeira vantagem|Vantagem clara|Grande vantagem|Vantagem decisiva|Brancas dão mate|Pretas dão mate)/.test(x)); return o; };
 
 /* ===== VanderChess: trilhas com níveis 1-2-3 e mais treinos contra a máquina ===== */
 (function () {
